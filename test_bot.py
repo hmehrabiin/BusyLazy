@@ -46,3 +46,15 @@ def test_album(monkeypatch, fail):
     assert paths and all(not p.parent.exists() for p in paths)
     if not fail:
         assert calls[1][0] == "sendVideo"
+
+
+def test_x(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bot.social, "fetch", lambda url: type("Result", (), {"json": lambda self: {
+        "tweet": {"author": {"screen_name":"abc"}, "text":"Test", "media":{"all":[
+            {"type":kind, "url":"https://video.twimg.com/test.mp4"} for kind in ("video","gif")]}}
+    }})())
+    monkeypatch.setattr(bot, "publish", lambda message, items, caption: calls.append((items, caption)))
+    bot.process(dict(msg, caption="x.com/abc/status/123 twitter.com/abc/status/123"))
+    assert len(calls) == 1 and len(calls[0][0]) == 2 and "@abc" in calls[0][1]
+    assert not bot.social.X.search("evilx.com/abc/status/123")

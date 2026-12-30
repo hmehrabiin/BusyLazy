@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import social
 import instaloader
 import requests
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
@@ -18,10 +19,10 @@ LINK = re.compile(
 )
 PRIVACY = ("I receive group messages to detect Instagram links. I don't keep a message "
            "database or media archive. Temporary files are removed after processing. "
-           "Replies stay in Telegram. Telegram, Instagram and Vercel may process request data.")
+           "Replies stay in Telegram. X post IDs go to FxTwitter. Telegram, X, Instagram and Vercel may process request data.")
 COMMANDS = {
-    "/start": "Stay lazy. I'll stay busy. 🦥 Send a public Instagram link here or add me to a group.",
-    "/help": "Share a public Instagram post or Reel. I'll reply with photos and videos. "
+    "/start": "Stay lazy. I'll stay busy. 🦥 Send a public Instagram or X link here or add me to a group.",
+    "/help": "Share a public Instagram or X post. I'll reply with photos and videos. "
              "Use direct links, up to 3 per message. Only share media you have permission to repost.",
     "/privacy": PRIVACY,
 }
@@ -33,12 +34,16 @@ def info():
     return {"bot": "@busylazybot", "privacy": PRIVACY}
 
 
-def codes(message):
+def content(message):
     parts = [message.get("text") or message.get("caption") or ""]
     for entity in message.get("entities") or message.get("caption_entities") or []:
         if entity.get("type") == "text_link":
             parts.append(entity["url"])
-    return list(dict.fromkeys(LINK.findall(" ".join(parts))))[:3]
+    return " ".join(parts)
+
+
+def codes(message):
+    return list(dict.fromkeys(LINK.findall(content(message))))[:3]
 
 
 def media(code):
@@ -56,7 +61,7 @@ def download(url, path, video):
     parsed = urlsplit(url)
     if parsed.scheme != "https" or not (parsed.hostname or "").endswith(
             (".cdninstagram.com", ".fbcdn.net", ".instagram.com")):
-        raise ValueError()
+        social.validate(url)
     with requests.get(url, stream=True, timeout=10, allow_redirects=False) as response:
         if response.status_code != 200:
             raise ValueError()
@@ -78,7 +83,7 @@ def send(message, method, files=None, **data):
         raise RuntimeError()
 
 
-def publish(message, items):
+def publish(message, items, caption=None):
     with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
         files, album = {}, []
         for i, (video, url) in enumerate(items):
@@ -89,8 +94,10 @@ def publish(message, items):
             files[key] = stack.enter_context(path.open("rb"))
             album.append({"type": kind, "media": "attach://" + key})
         if len(items) == 1:
-            send(message, "send" + kind.title(), files)
+            send(message, "send" + kind.title(), files, **({"caption": caption} if caption else {}))
         else:
+            if caption:
+                album[0]["caption"] = caption
             send(message, "sendMediaGroup", files, media=json.dumps(album))
 
 
@@ -100,7 +107,8 @@ def process(message):
         command = command.removesuffix("@busylazybot")
         if command in COMMANDS:
             return send(message, "sendMessage", text=COMMANDS[command])
-        for code in codes(message):
+        instagram = codes(message)
+        for code in instagram:
             try:
                 items = list(media(code))
                 if not items:
@@ -112,6 +120,13 @@ def process(message):
             except Exception as error:
                 print("Media processing failed:", type(error).__name__)
                 send(message, "sendMessage", text="I couldn't fetch or send this post. Try a public link later.")
+        ids = list(dict.fromkeys(social.X.findall(content(message))))
+        for post_id in ids[:3-len(instagram)]:
+            try:
+                social.reply(message, social.x_post(post_id), publish, send)
+            except Exception as error:
+                print("X failed:", type(error).__name__)
+                send(message, "sendMessage", text="I couldn't retrieve this X post. Try a public link later.")
     except Exception as error:
         print("Reply failed:", type(error).__name__)
 
