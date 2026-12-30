@@ -94,3 +94,32 @@ def test_instagram_first(monkeypatch):
 def test_untrusted_media(url):
     with pytest.raises(ValueError):
         bot.social.validate(url)
+
+
+def test_short_post(monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+
+    def get(url, timeout, allow_redirects):
+        assert not allow_redirects
+        calls.append(url)
+        if len(calls) == 1:
+            return SimpleNamespace(status_code=302, headers={
+                "Location": "https://www.linkedin.com/posts/demo_activity-1234567890123456789-abc?trk=test"})
+        return SimpleNamespace(status_code=200, content=b'<script type="application/ld+json">{"@type":"SocialMediaPosting","articleBody":"Hello"}</script>')
+
+    monkeypatch.setattr(bot.requests, "get", get)
+    replies = []
+    monkeypatch.setattr(bot, "send", lambda m, method, **kw: replies.append(kw["text"]))
+    short = "https://lnkd.in/p/Ab9M-x-C"
+    bot.process(dict(msg, caption=short+"?trk=123", caption_entities=[{"type":"text_link","url":short}]))
+    assert calls == [short, "https://www.linkedin.com/posts/demo_activity-1234567890123456789-abc"]
+    assert len(replies) == 1 and "Hello" in replies[0]
+
+
+@pytest.mark.parametrize("target", ["https://example.org/posts/x", "https://www.linkedin.com.evil.org/posts/x", "http://127.0.0.1/posts/x"])
+def test_short_target(monkeypatch, target):
+    from types import SimpleNamespace
+    monkeypatch.setattr(bot.requests, "get", lambda *a, **k: SimpleNamespace(status_code=302, headers={"Location":target}))
+    with pytest.raises(ValueError):
+        bot.social.short_post("Ab9M-x-C")

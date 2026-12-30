@@ -18,9 +18,9 @@ Add the bot to a group that allows sending media. It also works in private chats
 | --- | --- |
 | Instagram | Direct posts and Reels, including albums |
 | X / Twitter | Status links, text, photos, MP4 video and GIFs delivered as video |
-| LinkedIn | Direct posts and activity URLs with public structured data, photos, MP4 sources and direct public PDF links |
+| LinkedIn | Direct posts, lnkd.in/p/ short links and activity URLs with public structured data, photos, MP4 sources and direct public PDF links |
 
-X post IDs are sent to the third-party FxTwitter API without chat details. LinkedIn pages are read without cookies or credentials. Public availability varies. Login walls, short links, embedded document viewers and protected posts are unsupported. Long text is excerpted with a source link. No paid API keys are required.
+X post IDs are sent to the third-party FxTwitter API without chat details. LinkedIn pages are read without cookies or credentials. Public availability varies. Login walls, other short links, embedded document viewers and protected posts are unsupported. Long text is excerpted with a source link. No paid API keys are required.
 
 | Command | Purpose |
 | --- | --- |

@@ -135,6 +135,7 @@ def process(message):
         for name, pattern, resolve in (
             ("X", social.X, social.x_post),
             ("LinkedIn", social.LINKEDIN, social.linkedin_post),
+            ("LinkedIn", social.SHORT_LINKEDIN, social.short_post),
         ):
             for key in list(dict.fromkeys(pattern.findall(content(message))))[:remaining]:
                 remaining -= 1

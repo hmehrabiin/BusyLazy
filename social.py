@@ -94,3 +94,20 @@ def linkedin_post(path):
     if not body and not items:
         raise ValueError("Empty post")
     return author, body, link, items
+
+
+SHORT_LINKEDIN = re.compile(
+    r"(?<![\w./@-])(?:https?://)?lnkd\.in/p/([a-z0-9_-]{4,64})/?(?![\w/-])", re.I
+)
+
+
+def short_post(token):
+    response = requests.get(f"https://lnkd.in/p/{token}", timeout=8, allow_redirects=False)
+    if response.status_code not in (301, 302, 303, 307, 308):
+        raise ValueError("Unavailable LinkedIn short link")
+    target = urlsplit(response.headers.get("Location", ""))
+    clean = target._replace(query="", fragment="").geturl().rstrip("/")
+    match = LINKEDIN.fullmatch(clean)
+    if target.scheme != "https" or not match:
+        raise ValueError("Expected a direct LinkedIn post")
+    return linkedin_post(match[1])
