@@ -4,11 +4,19 @@
 
 ![BusyLazy welcome banner](busylazy.gif)
 
-Share a public Instagram post or Reel in a Telegram group. BusyLazy replies to that message with the photos or videos, including mixed carousels in batches of ten. No mention or command required.
+Share a public Instagram, X or LinkedIn post in a Telegram group. BusyLazy replies to that message with the photos or videos, including mixed carousels in batches of ten. No mention or command required.
 
 ## Using the bot
 
-Add the bot to a group that allows sending media. It also works in private chats. Use direct Instagram links in messages or captions. Up to three distinct links are processed per message.
+Add the bot to a group that allows sending media. It also works in private chats. Use direct Instagram links in messages or captions. Up to three links are processed per message, with Instagram first, then X and LinkedIn.
+
+| Source | Supported public content |
+| --- | --- |
+| Instagram | Direct posts and Reels, including albums |
+| X / Twitter | Status links, text, photos, MP4 video and GIFs delivered as video |
+| LinkedIn | Direct posts and activity URLs with public structured data, photos, MP4 sources and direct public PDF links |
+
+X post IDs are sent to the third-party FxTwitter API without chat details. LinkedIn pages are read without cookies or credentials. Public availability varies. Login walls, short links, embedded document viewers and protected posts are unsupported. Long text is excerpted with a source link. No paid API keys are required.
 
 | Command | Purpose |
 | --- | --- |

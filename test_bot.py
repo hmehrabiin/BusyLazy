@@ -58,3 +58,39 @@ def test_x(monkeypatch):
     bot.process(dict(msg, caption="x.com/abc/status/123 twitter.com/abc/status/123"))
     assert len(calls) == 1 and len(calls[0][0]) == 2 and "@abc" in calls[0][1]
     assert not bot.social.X.search("evilx.com/abc/status/123")
+
+
+@pytest.mark.parametrize("kind", ["photo", "video", "pdf", "text"])
+def test_linkedin(monkeypatch, kind):
+    from types import SimpleNamespace
+    data = {"@type":"SocialMediaPosting", "articleBody":"Hello"}
+    html = ""
+    if kind == "photo":
+        data["image"] = [{"url":"https://media.licdn.com/a.jpg"}]*2
+    if kind == "video":
+        html = """<video data-sources='[{"type":"video/mp4","src":"https://media.licdn.com/v.mp4"}]'></video>"""
+    if kind == "pdf":
+        html = '<a href="https://media.licdn.com/a.pdf"></a>'
+    html += '<script type="application/ld+json">' + json.dumps(data) + '</script>'
+    monkeypatch.setattr(bot.social,"fetch",lambda url: SimpleNamespace(content=html))
+    monkeypatch.setattr(bot,"download",lambda url,path,video,external: path.write_bytes(b"%PDF-1"))
+    calls = []
+    monkeypatch.setattr(bot,"send",lambda message,method,*args,**data: calls.append(method))
+    bot.process(dict(msg,caption="https://www.linkedin.com/posts/name_activity-1234567890123456789-test?utm_source=x"))
+    assert calls == [{"photo":"sendMediaGroup","video":"sendVideo","pdf":"sendDocument","text":"sendMessage"}[kind]]
+
+
+def test_instagram_first(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bot, "media", lambda code: [(False,code)])
+    monkeypatch.setattr(bot, "publish", lambda message, items: calls.append(items))
+    monkeypatch.setattr(bot.social, "x_post", lambda key: (_ for _ in ()).throw(ValueError()))
+    monkeypatch.setattr(bot,"send",lambda message,method,**kwargs: calls.append(method))
+    bot.process(dict(msg,caption="x.com/a/status/123 "+msg["caption"]))
+    assert calls == [[(False,"Ab_cd12")],"sendMessage"]
+
+
+@pytest.mark.parametrize("url", ["http://pbs.twimg.com/test", "https://media.licdn.com.evil.org", "https://localhost"])
+def test_untrusted_media(url):
+    with pytest.raises(ValueError):
+        bot.social.validate(url)

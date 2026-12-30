@@ -19,10 +19,10 @@ LINK = re.compile(
 )
 PRIVACY = ("I receive group messages to detect Instagram links. I don't keep a message "
            "database or media archive. Temporary files are removed after processing. "
-           "Replies stay in Telegram. X post IDs go to FxTwitter. Telegram, X, Instagram and Vercel may process request data.")
+           "Replies stay in Telegram. X post IDs go to FxTwitter. Telegram, LinkedIn, X, Instagram and Vercel may process request data.")
 COMMANDS = {
-    "/start": "Stay lazy. I'll stay busy. 🦥 Send a public Instagram or X link here or add me to a group.",
-    "/help": "Share a public Instagram or X post. I'll reply with photos and videos. "
+    "/start": "Stay lazy. I'll stay busy. 🦥 Send a public Instagram, X or LinkedIn link here or add me to a group.",
+    "/help": "Share a public Instagram, X or LinkedIn post. I'll reply with photos and videos. "
              "Use direct links, up to 3 per message. Only share media you have permission to repost.",
     "/privacy": PRIVACY,
 }
@@ -57,11 +57,13 @@ def media(code):
             yield post.is_video, post.video_url if post.is_video else post.url
 
 
-def download(url, path, video):
+def download(url, path, video, *, external=False):
     parsed = urlsplit(url)
-    if parsed.scheme != "https" or not (parsed.hostname or "").endswith(
-            (".cdninstagram.com", ".fbcdn.net", ".instagram.com")):
+    if external:
         social.validate(url)
+    elif parsed.scheme != "https" or not (parsed.hostname or "").endswith(
+            (".cdninstagram.com", ".fbcdn.net", ".instagram.com")):
+        raise ValueError()
     with requests.get(url, stream=True, timeout=10, allow_redirects=False) as response:
         if response.status_code != 200:
             raise ValueError()
@@ -87,10 +89,18 @@ def publish(message, items, caption=None):
     with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
         files, album = {}, []
         for i, (video, url) in enumerate(items):
-            kind = "video" if video else "photo"
+            kind = "document" if video == "pdf" else "video" if video else "photo"
             key = kind if len(items) == 1 else f"item{i}"
-            path = Path(folder) / (key + (".mp4" if video else ".jpg"))
-            download(url, path, video)
+            extension = {"document": ".pdf", "video": ".mp4", "photo": ".jpg"}[kind]
+            path = Path(folder) / (key + extension)
+            if caption is None:
+                download(url, path, video)
+            else:
+                download(url, path, video, external=True)
+                if kind == "document":
+                    with path.open("rb") as pdf:
+                        if pdf.read(5) != b"%PDF-":
+                            raise ValueError("Invalid PDF")
             files[key] = stack.enter_context(path.open("rb"))
             album.append({"type": kind, "media": "attach://" + key})
         if len(items) == 1:
@@ -120,13 +130,18 @@ def process(message):
             except Exception as error:
                 print("Media processing failed:", type(error).__name__)
                 send(message, "sendMessage", text="I couldn't fetch or send this post. Try a public link later.")
-        ids = list(dict.fromkeys(social.X.findall(content(message))))
-        for post_id in ids[:3-len(instagram)]:
-            try:
-                social.reply(message, social.x_post(post_id), publish, send)
-            except Exception as error:
-                print("X failed:", type(error).__name__)
-                send(message, "sendMessage", text="I couldn't retrieve this X post. Try a public link later.")
+        remaining = 3 - len(instagram)
+        for name, pattern, resolve in (
+            ("X", social.X, social.x_post),
+            ("LinkedIn", social.LINKEDIN, social.linkedin_post),
+        ):
+            for key in list(dict.fromkeys(pattern.findall(content(message))))[:remaining]:
+                remaining -= 1
+                try:
+                    social.reply(message, resolve(key), publish, send)
+                except Exception as error:
+                    print(name, "failed:", type(error).__name__)
+                    send(message, "sendMessage", text=f"I couldn't retrieve this {name} post. Try a public link later.")
     except Exception as error:
         print("Reply failed:", type(error).__name__)
 
