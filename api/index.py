@@ -17,13 +17,15 @@ LINK = re.compile(
     r"(?<![\w./@-])(?:https?://)?(?:(?:www|m)\.)?instagram\.com/"
     r"(?:[\w.]+/)?(?:p|reels?|tv)/([a-z0-9_-]{5,32})(?![a-z0-9_-])", re.I
 )
+DISCLAIMER = ("BusyLazy only retrieves content from links you share. We don't create or endorse "
+              "that content and aren't responsible for it. You're responsible for what you share.")
 PRIVACY = ("I receive group messages to detect Instagram links. I don't keep a message "
            "database or media archive. Temporary files are removed after processing. "
-           "Replies stay in Telegram. X post IDs go to FxTwitter. Telegram, LinkedIn, X, Instagram and Vercel may process request data.")
+           "Replies stay in Telegram. X post IDs go to FxTwitter. Telegram, LinkedIn, X, Instagram and Vercel may process request data.") + "\n\n" + DISCLAIMER
 COMMANDS = {
-    "/start": "Stay lazy. I'll stay busy. 🦥 Send a public Instagram, X or LinkedIn link here or add me to a group.",
+    "/start": "Stay lazy. I'll stay busy. 🦥 Send a public Instagram, X or LinkedIn link here or add me to a group.\n\n" + DISCLAIMER,
     "/help": "Share a public Instagram, X or LinkedIn post. I'll reply with photos and videos. "
-             "Use direct links, up to 3 per message. Only share media you have permission to repost.",
+             "Use direct links, up to 3 per message. Only share media you have permission to repost.\n\n" + DISCLAIMER,
     "/privacy": PRIVACY,
     "/source": "BusyLazy is open source under the MIT license. https://github.com/hmehrabiin/BusyLazy",
 }

@@ -10,6 +10,10 @@ An **open-source Telegram bot** for Instagram, X and LinkedIn. [MIT license](LIC
 
 Share a public Instagram, X or LinkedIn post in a Telegram group. BusyLazy replies to that message with the photos or videos, including mixed carousels in batches of ten. No mention or command required.
 
+## Content disclaimer
+
+BusyLazy only retrieves content from links you share. We don't create or endorse that content and aren't responsible for it. You're responsible for what you share.
+
 ## Using the bot
 
 Add the bot to a group that allows sending media. It also works in private chats. Use direct post links in messages or captions. Up to three links are processed per message, with Instagram first, then X and LinkedIn.
