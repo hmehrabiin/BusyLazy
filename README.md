@@ -1,0 +1,39 @@
+# BusyLazy 🦥
+
+**Stay lazy. I'll stay busy.** [Open @busylazybot](https://t.me/busylazybot)
+
+![BusyLazy welcome banner](busylazy.gif)
+
+Share a public Instagram post or Reel in a Telegram group. BusyLazy replies to that message with the photos or videos, including mixed carousels in batches of ten. No mention or command required.
+
+## Using the bot
+
+Add the bot to a group that allows sending media. It also works in private chats. Use direct Instagram links in messages or captions. Up to three distinct links are processed per message.
+
+| Command | Purpose |
+| --- | --- |
+| /start | Meet BusyLazy |
+| /help | See supported links |
+| /privacy | Read the data handling notice |
+
+## How it works
+
+Telegram sends updates to a Python FastAPI webhook on Vercel. The handler checks Telegram's secret header, acknowledges the update and processes it in a background task. Instaloader looks up public media without signing in. The bot uploads temporary files to Telegram and removes each batch on success or error. Telegram keeps the replies according to chat settings.
+
+Group privacy mode must be disabled via BotFather for ordinary messages. This exposes group messages to the bot. BusyLazy has no database, message archive or persistent media cache. Hosting and platform providers may keep operational logs. Only share content you have permission to redistribute.
+
+## Deployment
+
+1. Create a Telegram bot, enable groups and disable group privacy before adding it. For a fork, replace the bot username in api/index.py.
+2. Import the repository into Vercel with the Other preset. Set sensitive production variables BOT_TOKEN and WEBHOOK_SECRET (generate a random hex string with openssl rand -hex 32).
+3. Deploy and register the production HTTPS URL ending in /api using Telegram setWebhook with secret_token matching WEBHOOK_SECRET and allowed_updates set to ["message"]. Verify with getWebhookInfo. Never commit credentials.
+4. Send /start, then a public post you own. Check both the reply target and media.
+
+## Limits and testing
+
+Instagram may require login or reject hosting IPs. Private posts, Stories and share redirects are unsupported. Upload limits are 10 MB per photo and 50 MB per video. There is no transcoding, durable queue or retry after acknowledgment. Slow jobs can exceed the 120-second function budget.
+
+Run tests with Python 3.13 in a virtual environment. Tests simulate network traffic.
+
+    python -m pip install -r requirements.txt pytest httpx
+    python -m pytest -q
