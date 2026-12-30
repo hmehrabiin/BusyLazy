@@ -25,6 +25,7 @@ COMMANDS = {
     "/help": "Share a public Instagram, X or LinkedIn post. I'll reply with photos and videos. "
              "Use direct links, up to 3 per message. Only share media you have permission to repost.",
     "/privacy": PRIVACY,
+    "/source": "BusyLazy is open source under the MIT license. https://github.com/hmehrabiin/BusyLazy",
 }
 
 

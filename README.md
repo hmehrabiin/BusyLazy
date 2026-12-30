@@ -1,14 +1,18 @@
-# BusyLazy 🦥
+<img src="public/avatar.png" width="82" align="right" alt="BusyLazy sloth">
+
+# BusyLazy
+
+An **open-source Telegram bot** for Instagram, X and LinkedIn. [MIT license](LICENSE) · [Website](https://busylazy.vercel.app) · [Privacy](https://busylazy.vercel.app/privacy.html)
 
 **Stay lazy. I'll stay busy.** [Open @busylazybot](https://t.me/busylazybot)
 
-![BusyLazy welcome banner](busylazy.gif)
+![BusyLazy welcome banner](public/busylazy.gif)
 
 Share a public Instagram, X or LinkedIn post in a Telegram group. BusyLazy replies to that message with the photos or videos, including mixed carousels in batches of ten. No mention or command required.
 
 ## Using the bot
 
-Add the bot to a group that allows sending media. It also works in private chats. Use direct Instagram links in messages or captions. Up to three links are processed per message, with Instagram first, then X and LinkedIn.
+Add the bot to a group that allows sending media. It also works in private chats. Use direct post links in messages or captions. Up to three links are processed per message, with Instagram first, then X and LinkedIn.
 
 | Source | Supported public content |
 | --- | --- |
@@ -23,6 +27,7 @@ X post IDs are sent to the third-party FxTwitter API without chat details. Linke
 | /start | Meet BusyLazy |
 | /help | See supported links |
 | /privacy | Read the data handling notice |
+| /source | Find the open-source code |
 
 ## How it works
 
