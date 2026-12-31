@@ -37,9 +37,34 @@ def validate(url):
         raise ValueError("Unexpected media host")
 
 
+def linkedin_parts(text, limit):
+    if len(text) <= limit:
+        return text, ""
+    # Leave enough room for the continuation even near the two-message limit.
+    start = max(limit // 2, len(text) - 4096)
+    cut = text.rfind("\n", max(start, limit - 150), limit + 1)
+    if cut < 0:
+        cut = text.rfind(" ", start, limit + 1)
+    if cut < 0:
+        cut = limit
+    return text[:cut].rstrip(), text[cut:].lstrip()
+
+
 def reply(message, post, publish, send):
     author, body, link, items = post
     title = f"{author}\n\n{body}".strip()
+    if urlsplit(link).hostname == "www.linkedin.com":
+        first, rest = linkedin_parts(title, 1024 if items else 4096)
+        if items:
+            for i in range(0, len(items), 10):
+                publish(message, items[i:i+10], caption=first if not i else "")
+        else:
+            send(message, "sendMessage", text=first, disable_web_page_preview=True)
+        if len(rest) > 4096:
+            send(message, "sendDocument", files={"document": ("post.txt", title.encode(), "text/plain")})
+        elif rest:
+            send(message, "sendMessage", text=rest, disable_web_page_preview=True)
+        return
     if not items:
         send(message, "sendMessage", text=f"{title[:1800]}\n\n{link}", disable_web_page_preview=True)
         return
@@ -66,7 +91,12 @@ def linkedin_post(page, link):
         raise ValueError("No public post")
 
     author = (data.get("author") or {}).get("name", "LinkedIn")
-    body = data.get("articleBody") or data.get("headline") or ""
+    body = data.get("articleBody") or ""
+    _, html_body, _, html_items = linkedin_html(page, link)
+    prefix = re.sub(r"(?:…|\.{3})?\s*(?:read more|see more)?$", "", body.strip(), flags=re.I)
+    if len(html_body) > len(prefix) and " ".join(html_body.split()).startswith(" ".join(prefix.split())):
+        body = html_body
+    body = body or data.get("headline") or ""
     items = []
     video = page.select_one("video[data-sources]")
     if video:
@@ -87,7 +117,7 @@ def linkedin_post(page, link):
     if pdf and re.search(r"\.pdf(?:\?|$)", pdf["href"], re.I):
         items = [("pdf", pdf["href"])]
     if not items:
-        items = linkedin_html(page, link)[3]
+        items = html_items
     if not body and not items:
         raise ValueError("Empty post")
     return author, body, link, items
@@ -182,7 +212,10 @@ def linkedin_html(page, link):
     pdf = card.select_one('a[href*=".licdn.com/"][href*=".pdf"]')
     if pdf and re.search(r"\.pdf(?:\?|$)", pdf["href"], re.I):
         items = [("pdf", pdf["href"])]
-    return "LinkedIn", body.get_text(" ", strip=True) if body else "", link, items
+    if body:
+        for br in body.find_all("br"):
+            br.replace_with("\n")
+    return "LinkedIn", body.get_text().strip() if body else "", link, items
 
 
 def linkedin_sources(path):
