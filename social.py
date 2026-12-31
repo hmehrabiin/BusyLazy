@@ -1,8 +1,10 @@
 """Public post metadata. Never request arbitrary links supplied in chat."""
+import json
 import re
 from urllib.parse import urlsplit
 
 import requests
+from bs4 import BeautifulSoup
 
 X = re.compile(
     r"(?<![\w./@-])(?:https?://)?(?:(?:www|mobile|m)\.)?(?:x|twitter)\.com/"
@@ -52,14 +54,7 @@ LINKEDIN = re.compile(
 )
 
 
-def linkedin_post(path):
-    import json
-    from bs4 import BeautifulSoup
-
-    link = "https://www.linkedin.com/" + path
-    if path.startswith("feed/"):
-        link += "/"
-    page = BeautifulSoup(fetch(link).content, "html.parser")
+def linkedin_post(page, link):
     for tag in page.select('script[type="application/ld+json"]'):
         try:
             data = json.loads(tag.get_text())
@@ -91,6 +86,8 @@ def linkedin_post(path):
     pdf = page.select_one('a[href*=".licdn.com/"][href*=".pdf"]')
     if pdf and re.search(r"\.pdf(?:\?|$)", pdf["href"], re.I):
         items = [("pdf", pdf["href"])]
+    if not items:
+        items = linkedin_html(page, link)[3]
     if not body and not items:
         raise ValueError("Empty post")
     return author, body, link, items
@@ -101,7 +98,7 @@ SHORT_LINKEDIN = re.compile(
 )
 
 
-def short_post(token):
+def short_path(token):
     response = requests.get(f"https://lnkd.in/p/{token}", timeout=8, allow_redirects=False)
     if response.status_code not in (301, 302, 303, 307, 308):
         raise ValueError("Unavailable LinkedIn short link")
@@ -110,4 +107,101 @@ def short_post(token):
     match = LINKEDIN.fullmatch(clean)
     if target.scheme != "https" or not match:
         raise ValueError("Expected a direct LinkedIn post")
-    return linkedin_post(match[1])
+    return match[1]
+
+
+def vx_post(post_id):
+    tweet = fetch(f"https://api.vxtwitter.com/i/status/{post_id}").json()
+    author = tweet["user_screen_name"]
+    items = [(m["type"] not in ("image", "photo"), m["url"])
+             for m in tweet.get("media_extended") or []]
+    return f"@{author}", tweet.get("text") or "", f"https://x.com/i/status/{post_id}", items
+
+
+def videos(link):
+    from yt_dlp import YoutubeDL
+
+    options = {"quiet": True, "no_warnings": True, "cachedir": False,
+               "socket_timeout": 5, "retries": 0, "extractor_retries": 0,
+               "format": "best[ext=mp4][protocol=https]", "extract_flat": True}
+    with YoutubeDL(options) as loader:
+        result = loader.extract_info(link, download=False)
+        items = []
+        for entry in result.get("entries", [result]):
+            if entry.get("_type") in ("url", "url_transparent"):
+                raise ValueError("External video")
+            formats = entry.get("formats") or [entry]
+            url = next(f["url"] for f in reversed(formats)
+                       if f.get("ext") == "mp4" and f.get("protocol") == "https"
+                       and f.get("acodec") != "none" and f.get("vcodec") != "none")
+            items.append((True, url))
+        if not items:
+            raise ValueError("No MP4")
+        return result.get("uploader") or "", result.get("description") or "", link, items
+
+
+def preview(page, link):
+    def meta(name):
+        tag = page.find("meta", property="og:" + name)
+        return tag.get("content", "").strip() if tag else ""
+
+    video = meta("video:secure_url") or meta("video:url") or meta("video")
+    image = meta("image")
+    items = [(True, video)] if video else [(False, image)] if image else []
+    if "linkedin.com/" in link:
+        if not re.search(r"linkedin\.com/(posts/|feed/update/|embed/feed/update/)", meta("url") or link):
+            raise ValueError("Unrelated page")
+        if not meta("url") and not page.select_one("article, .main-feed-activity-card") and not (
+                items and "/feedshare-" in items[0][1]):
+            raise ValueError("Missing public post")
+        return "LinkedIn", meta("description"), link, items
+    return "", "", link, items
+
+
+def linkedin_html(page, link):
+    card = page.select_one(".main-feed-activity-card, article, .feed-shared-update-v2") or page
+    body = card.select_one(".attributed-text-segment-list__content, .commentary, .feed-shared-text")
+    items = []
+    for tag in card.select("video, video source"):
+        sources = [{"src": tag.get("src")}] if tag.get("src") else []
+        try:
+            sources.extend(json.loads(tag.get("data-sources", "[]")))
+        except (ValueError, TypeError):
+            pass
+        for source in sources:
+            if isinstance(source, dict) and source.get("src") and "mp4" in source.get("type", "mp4"):
+                items = [(True, source["src"])]
+                break
+        if items:
+            break
+    if not items:
+        for img in card.select("img.feed-images__image, .feed-images img, .update-components-image img"):
+            url = img.get("data-delayed-url") or img.get("src")
+            if url and (False, url) not in items:
+                items.append((False, url))
+    pdf = card.select_one('a[href*=".licdn.com/"][href*=".pdf"]')
+    if pdf and re.search(r"\.pdf(?:\?|$)", pdf["href"], re.I):
+        items = [("pdf", pdf["href"])]
+    return "LinkedIn", body.get_text(" ", strip=True) if body else "", link, items
+
+
+def linkedin_sources(path):
+    link = "https://www.linkedin.com/" + path + ("/" if path.startswith("feed/") else "")
+    try:
+        page = BeautifulSoup(fetch(link).content, "html.parser")
+    except (requests.RequestException, ValueError):
+        pass
+    else:
+        yield "JSON-LD", lambda: linkedin_post(page, link)
+        yield "HTML", lambda: linkedin_html(page, link)
+        yield "Open Graph", lambda: preview(page, link)
+    match = re.search(r"(activity|share|ugcPost)[:-](\d{10,22})(?!\d)", path)
+    if match:
+        embed = f"https://www.linkedin.com/embed/feed/update/urn:li:{match[1]}:{match[2]}"
+        yield "LinkedIn embed", lambda: linkedin_html(BeautifulSoup(fetch(embed).content, "html.parser"), link)
+
+
+def instagram_preview(code):
+    link = f"https://www.instagram.com/p/{code}/"
+    page = BeautifulSoup(fetch(link).content, "html.parser")
+    return preview(page, link)[3]

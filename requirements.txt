@@ -2,3 +2,4 @@ fastapi==0.170.5
 instaloader==4.16.2
 requests==2.34.2
 beautifulsoup4==4.15.0
+yt-dlp==2026.12.12

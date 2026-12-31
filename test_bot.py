@@ -86,6 +86,8 @@ def test_instagram_first(monkeypatch):
     monkeypatch.setattr(bot, "publish", lambda message, items: calls.append(items))
     monkeypatch.setattr(bot.social, "x_post", lambda key: (_ for _ in ()).throw(ValueError()))
     monkeypatch.setattr(bot,"send",lambda message,method,**kwargs: calls.append(method))
+    monkeypatch.setattr(bot.social, "vx_post", lambda key: None)
+    monkeypatch.setattr(bot.social, "videos", lambda link: None)
     bot.process(dict(msg,caption="x.com/a/status/123 "+msg["caption"]))
     assert calls == [[(False,"Ab_cd12")],"sendMessage"]
 
@@ -122,4 +124,111 @@ def test_short_target(monkeypatch, target):
     from types import SimpleNamespace
     monkeypatch.setattr(bot.requests, "get", lambda *a, **k: SimpleNamespace(status_code=302, headers={"Location":target}))
     with pytest.raises(ValueError):
-        bot.social.short_post("Ab9M-x-C")
+        bot.social.short_path("Ab9M-x-C")
+
+
+def test_instagram_recovery(monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+    def broken(*args):
+        calls.append("video")
+        raise TimeoutError()
+    monkeypatch.setattr(bot, "media", lambda code: [])
+    monkeypatch.setattr(bot.social, "videos", broken)
+    monkeypatch.setattr(bot.social, "fetch", lambda url: SimpleNamespace(
+        content='<meta property="og:image" content="https://a.cdninstagram.com/p.jpg">'))
+    monkeypatch.setattr(bot, "publish", lambda m, items: calls.append(items))
+    bot.process(msg)
+    assert calls == ["video", [(False, "https://a.cdninstagram.com/p.jpg")]]
+
+
+def test_x_download_recovery(monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+    def fetch(url):
+        if "fxtwitter" in url:
+            return SimpleNamespace(json=lambda: {"tweet": {"author": {"screen_name": "abc"},
+                "media": {"all": [{"type": "photo", "url": "https://pbs.twimg.com/expired"}]}}})
+        assert "vxtwitter" in url
+        return SimpleNamespace(json=lambda: {"user_screen_name": "abc",
+            "media_extended": [{"type": "image", "url": "https://pbs.twimg.com/new"}]})
+    def publish(m, items, caption):
+        calls.append(items[0][1])
+        if len(calls) == 1:
+            raise TimeoutError()
+    monkeypatch.setattr(bot.social, "fetch", fetch)
+    monkeypatch.setattr(bot, "publish", publish)
+    bot.deliver(msg, "X", "123")
+    assert calls == ["https://pbs.twimg.com/expired", "https://pbs.twimg.com/new"]
+
+
+@pytest.mark.parametrize("embed", [False, True])
+def test_linkedin_recovery(monkeypatch, embed):
+    from types import SimpleNamespace
+    calls = []
+    def fetch(url):
+        calls.append(url)
+        if embed:
+            if "/embed/" not in url:
+                raise bot.requests.Timeout()
+            return SimpleNamespace(content='<article><img class="feed-images__image" data-delayed-url="https://media.licdn.com/a"></article>')
+        return SimpleNamespace(content='<meta property="og:url" content="https://www.linkedin.com/posts/demo"><meta property="og:image" content="https://media.licdn.com/a">')
+    monkeypatch.setattr(bot.social, "fetch", fetch)
+    monkeypatch.setattr(bot, "publish", lambda m, items, caption: calls.append(items))
+    bot.deliver(msg, "LinkedIn", "posts/demo_activity-1234567890123456789-a")
+    assert len(calls) == 2 + embed
+    assert calls[-1] == [(False, "https://media.licdn.com/a")]
+
+
+def test_partial_album_stops(monkeypatch):
+    calls = []
+    def publish(m, items):
+        calls.append(len(items))
+        if len(calls) == 2:
+            raise TimeoutError()
+    monkeypatch.setattr(bot, "publish", publish)
+    monkeypatch.setattr(bot, "media", lambda code: [(False, "url")] * 11)
+    monkeypatch.setattr(bot.social, "videos", lambda link: pytest.fail("replayed album"))
+    with pytest.raises(bot.DeliveryError):
+        bot.deliver(msg, "Instagram", "Ab_cd12")
+    assert calls == [10, 1]
+
+
+def test_video_fallback(monkeypatch):
+    from yt_dlp import YoutubeDL
+    url = "https://video.twimg.com/test.mp4"
+    monkeypatch.setattr(YoutubeDL, "extract_info", lambda self, link, download: {
+        "entries": [{"formats": [{"ext": "mp4", "protocol": "https", "url": url}]}]})
+    monkeypatch.setattr(bot.social, "fetch", lambda url: None)
+    calls = []
+    monkeypatch.setattr(bot, "publish", lambda m, items, caption: calls.append(items))
+    bot.deliver(msg, "X", "123")
+    assert calls == [[(True, url)]]
+
+
+def test_version(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bot, "send", lambda m, method, text: calls.append(text))
+    bot.process(dict(msg, text="/version"))
+    assert calls == ["BusyLazy v" + bot.app.version]
+    assert "## " + bot.app.version in Path("CHANGELOG.md").read_text()
+
+
+def test_linkedin_expired_media_tries_embed_before_text(monkeypatch):
+    from types import SimpleNamespace
+    def fetch(url):
+        if "/embed/" in url:
+            return SimpleNamespace(content='<video src="https://media.licdn.com/fresh.mp4"></video>')
+        return SimpleNamespace(content='''<script type="application/ld+json">{"@type":"SocialMediaPosting",
+            "image":{"url":"https://media.licdn.com/expired"}}</script>
+            <article><p class="commentary">Caption</p></article>''')
+    calls = []
+    def publish(m, items, caption):
+        calls.append(items[0][1])
+        if len(calls) == 1:
+            raise ValueError()
+    monkeypatch.setattr(bot.social, "fetch", fetch)
+    monkeypatch.setattr(bot, "publish", publish)
+    monkeypatch.setattr(bot, "send", lambda *a, **k: pytest.fail("premature text reply"))
+    bot.deliver(msg, "LinkedIn", "feed/update/urn:li:activity:1234567890123456789")
+    assert calls == ["https://media.licdn.com/expired", "https://media.licdn.com/fresh.mp4"]
