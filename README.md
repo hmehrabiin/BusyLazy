@@ -24,7 +24,7 @@ Add the bot to a group that allows sending media. It also works in private chats
 | X / Twitter | Status links, text, photos, MP4 video and GIFs delivered as video |
 | LinkedIn | Direct posts, lnkd.in/p/ short links and activity URLs with public structured data, photos, MP4 sources and direct public PDF links |
 
-X post IDs are sent to FxTwitter and, on failure, VxTwitter without chat details. LinkedIn pages are read without cookies or credentials. Public availability varies. Login walls, other short links, embedded document viewers and protected posts are unsupported. Long text is excerpted with a source link. No social API keys are required.
+X post IDs are sent to FxTwitter and, on failure, VxTwitter without chat details. LinkedIn pages are read without cookies or credentials. Public availability varies. Login walls, other short links, embedded document viewers and protected posts are unsupported. LinkedIn replies omit the repeated source link and continue long posts in a second message. If the text exceeds both messages, the second carries the full post as a text file. Long X posts are excerpted with a source link. No social API keys are required.
 
 | Command | Purpose |
 | --- | --- |

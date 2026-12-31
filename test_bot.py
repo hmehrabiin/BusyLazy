@@ -232,3 +232,39 @@ def test_linkedin_expired_media_tries_embed_before_text(monkeypatch):
     monkeypatch.setattr(bot, "send", lambda *a, **k: pytest.fail("premature text reply"))
     bot.deliver(msg, "LinkedIn", "feed/update/urn:li:activity:1234567890123456789")
     assert calls == ["https://media.licdn.com/expired", "https://media.licdn.com/fresh.mp4"]
+
+
+@pytest.mark.parametrize("media,limit", [(True, 1024), (False, 4096)])
+@pytest.mark.parametrize("extra", [0, 1, 4096, 4097])
+def test_linkedin_full_reply(media, limit, extra):
+    title = "Ali\n\n" + "ب" * (limit + extra - 5)
+    items = [(False, "photo")] if media else []
+    calls = []
+    def record(message, method, **kwargs):
+        calls.append((method, kwargs))
+    bot.social.reply(msg, ("Ali", title[5:], "https://www.linkedin.com/posts/test", items), record, record)
+    assert len(calls) == (2 if extra else 1)
+    assert calls[0][0] == (items if media else "sendMessage")
+    assert calls[0][1]["caption" if media else "text"] == title[:limit]
+    if extra > 4096:
+        assert calls[1][1]["files"]["document"][1].decode() == title
+    elif extra:
+        assert calls[1][1]["text"] == title[limit:]
+
+
+def test_linkedin_expanded_body(monkeypatch):
+    from types import SimpleNamespace
+    page = """<script type="application/ld+json">{"@type":"SocialMediaPosting",
+        "author":{"name":"Ali"},"articleBody":"Intro… Read more","image":"photo"}</script>
+        <article><p class="commentary">Intro<br>Full post</p></article>"""
+    monkeypatch.setattr(bot.social, "fetch", lambda url: SimpleNamespace(content=page))
+    calls = []
+    monkeypatch.setattr(bot, "publish", lambda m, items, caption: calls.append((items, caption)))
+    bot.deliver(msg, "LinkedIn", "posts/test")
+    assert calls == [([(False, "photo")], "Ali\n\nIntro\nFull post")]
+
+
+def test_linkedin_split_between_persian_words():
+    first = "نویسنده\n\n" + "متن " * 250 + "پایان"
+    rest = "ادامه‌ی نوشته در پیام دوم"
+    assert bot.social.linkedin_parts(first + "\n" + rest, 1024) == (first, rest)
